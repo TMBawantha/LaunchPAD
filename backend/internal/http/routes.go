@@ -1,0 +1,13 @@
+package http
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+func Routes(mux *http.ServeMux) {
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok", "service": "launchpad-backend"})
+	})
+}
