@@ -1,5 +1,56 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { listProjects, createProject, ValidationError, type Project } from './api';
+
   let showForm = $state(false);
+  let projects = $state<Project[]>([]);
+  let loadError = $state('');
+  let formError = $state('');
+  let fieldErrors = $state<Record<string, string>>({});
+  let saving = $state(false);
+
+  let displayName = $state('');
+  let repoName = $state('');
+  let serverPath = $state('');
+
+  async function load() {
+    try {
+      loadError = '';
+      projects = await listProjects();
+    } catch (e) {
+      loadError = e instanceof Error ? e.message : 'Could not load projects';
+    }
+  }
+
+  function resetForm() {
+    displayName = '';
+    repoName = '';
+    serverPath = '';
+    formError = '';
+    fieldErrors = {};
+  }
+
+  async function submit() {
+    saving = true;
+    formError = '';
+    fieldErrors = {};
+    try {
+      const p = await createProject({ displayName, repoName, serverPath });
+      projects = [...projects, p];
+      showForm = false;
+      resetForm();
+    } catch (e) {
+      if (e instanceof ValidationError) {
+        fieldErrors = Object.fromEntries(e.fields.map((f) => [f.field, f.message]));
+      } else {
+        formError = e instanceof Error ? e.message : 'Create failed';
+      }
+    } finally {
+      saving = false;
+    }
+  }
+
+  onMount(load);
 </script>
 
 <section class="panel">
@@ -8,7 +59,16 @@
       <h2>Projects</h2>
       <p>One project → one repo → stage + production environments.</p>
     </div>
-    <button type="button" class="primary" onclick={() => (showForm = true)}>New project</button>
+    <button
+      type="button"
+      class="primary"
+      onclick={() => {
+        resetForm();
+        showForm = true;
+      }}
+    >
+      New project
+    </button>
   </div>
 
   {#if showForm}
@@ -32,41 +92,53 @@
         <h3>New project</h3>
         <label>
           Project name
-          <input type="text" name="name" placeholder="goko" autocomplete="off" />
+          <input type="text" bind:value={displayName} placeholder="my-project" autocomplete="off" />
+          {#if fieldErrors.displayName}<span class="err">{fieldErrors.displayName}</span>{/if}
+        </label>
+        <label>
+          Repository name
+          <input type="text" bind:value={repoName} placeholder="my-project" autocomplete="off" />
+          {#if fieldErrors.repoName}<span class="err">{fieldErrors.repoName}</span>{/if}
         </label>
         <label>
           Server path
-          <input type="text" name="path" placeholder="/var/www/projects/goko" autocomplete="off" />
+          <input
+            type="text"
+            bind:value={serverPath}
+            placeholder="/var/www/projects/my-project"
+            autocomplete="off"
+          />
+          {#if fieldErrors.serverPath}<span class="err">{fieldErrors.serverPath}</span>{/if}
         </label>
-        <label>
-          Runtime
-          <select name="runtime">
-            <option value="node">Node.js</option>
-            <option value="php">PHP</option>
-            <option value="go">Go</option>
-            <option value="python">Python</option>
-            <option value="static">Static site</option>
-          </select>
-        </label>
-        <label>
-          Domain <span class="optional">(optional)</span>
-          <input type="text" name="domain" placeholder="goko.example.com" autocomplete="off" />
-        </label>
-        <p class="note">Project creation API is not wired yet — this form is a preview.</p>
+        {#if formError}<p class="err">{formError}</p>{/if}
         <div class="actions">
           <button type="button" onclick={() => (showForm = false)}>Close</button>
-          <button type="button" class="primary" disabled title="Coming soon">
-            Create (coming soon)
+          <button type="button" class="primary" disabled={saving} onclick={submit}>
+            {saving ? 'Creating…' : 'Create'}
           </button>
         </div>
       </div>
     </div>
   {/if}
 
-  <div class="empty">
-    <p class="empty-title">No projects yet</p>
-    <p>Create your first project to provision a repo, directories, and environments.</p>
-  </div>
+  {#if loadError}
+    <p class="err">{loadError}</p>
+  {:else if projects.length === 0}
+    <div class="empty">
+      <p class="empty-title">No projects yet</p>
+      <p>Create your first project to provision a repo, directories, and environments.</p>
+    </div>
+  {:else}
+    <ul class="list">
+      {#each projects as p (p.id)}
+        <li>
+          <strong>{p.displayName}</strong>
+          <span class="meta">{p.repoName} · {p.serverPath}</span>
+          <span class="status">{p.status}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 </section>
 
 <style>
@@ -106,6 +178,35 @@
     font-weight: 600;
     margin-bottom: 6px;
   }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .list li {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .meta {
+    color: var(--text);
+    font-size: 13px;
+  }
+  .status {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--text-h);
+  }
+  .err {
+    color: #c0392b;
+    font-size: 13px;
+  }
   .modal-backdrop {
     position: fixed;
     inset: 0;
@@ -136,21 +237,13 @@
     gap: 4px;
     font-size: 14px;
   }
-  .modal input,
-  .modal select {
+  .modal input {
     padding: 8px 10px;
     border-radius: 6px;
     border: 1px solid var(--border);
     background: var(--bg);
     color: var(--text-h);
     font-size: 15px;
-  }
-  .optional {
-    color: var(--text);
-    font-weight: 400;
-  }
-  .note {
-    font-size: 13px;
   }
   .actions {
     display: flex;
