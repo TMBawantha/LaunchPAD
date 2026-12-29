@@ -2,17 +2,22 @@
 
 LaunchPAD is a self-hosted panel for managing our projects in one place.
 
-Creating a project here does three things at once: it saves the project in the
-database, creates the GitHub repo, and creates the folder on the server. All
-three stay linked, so you can see every project, its repo, and its deploy
-status from one screen instead of jumping between tools.
+## Current status (V1 local slice)
 
-Deploy progress and logs stream live into the UI, and there's a small stats
-view with charts on project and deployment activity.
+Use the Svelte ProjectsPanel or `/api/projects` to register and list projects.
+The backend keeps records in memory (`MemoryStore`). Restarting the backend
+clears all projects. Repository names and server paths are stored as metadata.
+
+## Planned
+
+Future versions will persist projects in PostgreSQL, create GitHub repositories
+and provision server folders. Live deployment logs via SSE and activity charts
+with ECharts are also planned.
 
 ## Local setup
 
-Use Go, Node.js with npm, PostgreSQL and Make. Review the [architecture notes](docs/README.md) before connecting a GitHub App. Use a test account and an isolated directory because project creation writes to external systems.
+Use Go, Node.js with npm and Make. See the [architecture notes](docs/README.md)
+for the planned integrations.
 
 1. Copy `.env.example` to `.env` and configure local values. Keep secrets out of Git.
 2. Run `make test` from the repository root.
