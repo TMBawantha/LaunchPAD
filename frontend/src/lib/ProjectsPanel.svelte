@@ -4,6 +4,7 @@
 
   let showForm = $state(false);
   let projects = $state<Project[]>([]);
+  let loading = $state(true);
   let loadError = $state('');
   let formError = $state('');
   let fieldErrors = $state<Record<string, string>>({});
@@ -14,11 +15,18 @@
   let serverPath = $state('');
 
   async function load() {
+    loading = true;
     try {
       loadError = '';
-      projects = await listProjects();
+      const listed = await listProjects();
+      // Keep projects created while the request was in flight.
+      const ids = new Set(projects.map((p) => p.id));
+      projects = [...listed.filter((p) => !ids.has(p.id)), ...projects];
     } catch (e) {
+      if (projects.length) return;
       loadError = e instanceof Error ? e.message : 'Could not load projects';
+    } finally {
+      loading = false;
     }
   }
 
@@ -36,7 +44,8 @@
     fieldErrors = {};
     try {
       const p = await createProject({ displayName, repoName, serverPath });
-      projects = [...projects, p];
+      loadError = '';
+      projects = [...projects.filter((item) => item.id !== p.id), p];
       showForm = false;
       resetForm();
     } catch (e) {
@@ -123,6 +132,9 @@
 
   {#if loadError}
     <p class="err">{loadError}</p>
+    <button type="button" onclick={load}>Retry</button>
+  {:else if loading && projects.length === 0}
+    <p role="status">Loading projects…</p>
   {:else if projects.length === 0}
     <div class="empty">
       <p class="empty-title">No projects yet</p>
