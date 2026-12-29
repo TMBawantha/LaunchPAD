@@ -23,9 +23,13 @@ export class ValidationError extends Error {
 }
 
 /** Lists registered projects. */
-export async function listProjects(): Promise<Project[]> {
-  const res = await fetch('/api/projects');
-  if (!res.ok) throw new Error(`List failed: ${res.status}`);
+export async function listProjects(options?: { signal?: AbortSignal }): Promise<Project[]> {
+  const res = await fetch('/api/projects', { signal: options?.signal });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    options?.signal?.throwIfAborted();
+    throw new Error(data?.message ?? `List failed: ${res.status}`);
+  }
   const data = await res.json();
   return data.projects ?? [];
 }

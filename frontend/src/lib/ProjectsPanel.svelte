@@ -13,11 +13,12 @@
   let repoName = $state('');
   let serverPath = $state('');
 
-  async function load() {
+  async function load(signal: AbortSignal) {
     try {
       loadError = '';
-      projects = await listProjects();
+      projects = await listProjects({ signal });
     } catch (e) {
+      if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) return;
       loadError = e instanceof Error ? e.message : 'Could not load projects';
     }
   }
@@ -50,7 +51,11 @@
     }
   }
 
-  onMount(load);
+  onMount(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  });
 </script>
 
 <section class="panel">
