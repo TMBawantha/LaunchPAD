@@ -102,3 +102,33 @@ func TestProjectsRoundTrip(t *testing.T) {
 		t.Fatalf("method: want 405, got %d", rec.Code)
 	}
 }
+
+func TestCreateProjectRequestBody(t *testing.T) {
+	const valid = `{"displayName":"Alpha","repoName":"alpha","serverPath":"/srv/alpha"}`
+	atLimit := valid + strings.Repeat(" ", (1<<20)-len(valid))
+	for _, tc := range []struct {
+		name string
+		body string
+		want int
+	}{
+		{"trailing whitespace", valid + "\n\t ", http.StatusCreated},
+		{"second object", valid + "\n{}", http.StatusBadRequest},
+		{"trailing text", valid + " trailing", http.StatusBadRequest},
+		{"at limit", atLimit, http.StatusCreated},
+		{"over limit", atLimit + " ", http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux, store := newTestMux()
+			req := httptest.NewRequest(http.MethodPost, "/api/projects", strings.NewReader(tc.body))
+			req.ContentLength = -1 // The handler must enforce the limit while reading.
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("want %d, got %d (%s)", tc.want, rec.Code, rec.Body.String())
+			}
+			if tc.want != http.StatusCreated && len(store.List()) != 0 {
+				t.Fatal("rejected request created a project")
+			}
+		})
+	}
+}

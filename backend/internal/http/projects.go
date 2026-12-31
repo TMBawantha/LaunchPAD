@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -32,7 +33,14 @@ func RegisterProjectRoutes(mux *http.ServeMux, store projects.Store) {
 				RepoName    string `json:"repoName"`
 				ServerPath  string `json:"serverPath"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			const maxBodyBytes = 1 << 20
+			body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				writeErr(w, http.StatusRequestEntityTooLarge, "request_too_large", "request body exceeds 1 MiB")
+				return
+			}
+			if err != nil || json.Unmarshal(body, &in) != nil {
 				writeErr(w, http.StatusBadRequest, "bad_request", "request body must be JSON")
 				return
 			}
